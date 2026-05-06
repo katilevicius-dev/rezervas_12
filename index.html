@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="UTF-8">
+<title>Rezervacijos</title>
+
+<style>
+body { font-family: Arial; padding:20px; }
+
+/* INPUTAI */
+input, select, button {
+  padding:8px;
+  margin:5px;
+}
+
+/* AUTO JUOSTA */
+#carsList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.car-item {
+  background: #eee;
+  padding: 6px 10px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* LENTELĖ */
+table {
+  width:100%;
+  border-collapse: collapse;
+  margin-top:20px;
+}
+
+th, td {
+  border:1px solid #ccc;
+  padding:8px;
+  text-align:center;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Rezervacijų valdymas</h2>
+
+<!-- AUTO VALDYMAS -->
+<h3>Auto valdymas</h3>
+
+<input type="text" id="newCar" placeholder="Naujas auto">
+<button onclick="addCar()">Pridėti auto</button>
+
+<div id="carsList"></div>
+
+<hr>
+
+<!-- REZERVACIJA -->
+<select id="car"></select>
+
+<input type="date" id="from">
+<input type="date" id="to">
+<input type="text" id="name" placeholder="Klientas">
+<input type="number" id="price" placeholder="€/diena">
+
+<button onclick="addBooking()">Pridėti</button>
+
+<!-- LENTELĖ -->
+<table>
+<thead>
+<tr>
+<th>Auto</th>
+<th>Nuo</th>
+<th>Iki</th>
+<th>Klientas</th>
+<th>Dienos</th>
+<th>Suma €</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+
+<h3>Klientų suma</h3>
+<div id="summary"></div>
+
+<!-- 🔥 FIREBASE -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  getDocs,
+  deleteDoc,
+  doc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* 🔑 TAVO FIREBASE */
+const firebaseConfig = {
+  apiKey: "AIzaSyDc3fpqG_J3hECJOMWeGk_M_JabLGkAGaM",
+  authDomain: "nuoma-auto.firebaseapp.com",
+  projectId: "nuoma-auto",
+  storageBucket: "nuoma-auto.firebasestorage.app",
+  messagingSenderId: "310057476145",
+  appId: "1:310057476145:web:45de6ec273f08ae79f3510",
+  measurementId: "G-JWBD5ETM6G"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const bookingsRef = collection(db, "bookings");
+const carsRef = collection(db, "cars");
+
+/* ================= AUTO ================= */
+
+window.addCar = async function() {
+  const name = document.getElementById("newCar").value;
+  if (!name) return alert("Įvesk auto");
+
+  await addDoc(carsRef, { name });
+  document.getElementById("newCar").value = "";
+  loadCars();
+};
+
+window.deleteCar = async function(id) {
+  await deleteDoc(doc(db, "cars", id));
+  loadCars();
+};
+
+async function loadCars() {
+  const snap = await getDocs(carsRef);
+
+  const list = document.getElementById("carsList");
+  const select = document.getElementById("car");
+
+  list.innerHTML = "";
+  select.innerHTML = "";
+
+  snap.forEach(docSnap => {
+    const data = docSnap.data();
+    const id = docSnap.id;
+
+    /* UI juostoje */
+    const div = document.createElement("div");
+    div.className = "car-item";
+    div.innerHTML = `
+      ${data.name}
+      <button onclick="deleteCar('${id}')">X</button>
+    `;
+    list.appendChild(div);
+
+    /* select */
+    const option = document.createElement("option");
+    option.value = data.name;
+    option.textContent = data.name;
+    select.appendChild(option);
+  });
+}
+
+/* ================= REZERVACIJOS ================= */
+
+window.addBooking = async function() {
+  const car = document.getElementById("car").value;
+  const from = document.getElementById("from").value;
+  const to = document.getElementById("to").value;
+  const name = document.getElementById("name").value;
+  const price = Number(document.getElementById("price").value);
+
+  if (!from || !to || !name || !price) {
+    alert("Užpildyk visus laukus");
+    return;
+  }
+
+  await addDoc(bookingsRef, { car, from, to, name, price });
+
+  loadBookings();
+};
+
+async function loadBookings() {
+  const snap = await getDocs(bookingsRef);
+
+  const table = document.getElementById("table");
+  const summary = {};
+
+  table.innerHTML = "";
+
+  snap.forEach(docSnap => {
+    const d = docSnap.data();
+
+    const days = (new Date(d.to) - new Date(d.from)) / (1000*60*60*24) + 1;
+    const total = days * d.price;
+
+    if (!summary[d.name]) summary[d.name] = 0;
+    summary[d.name] += total;
+
+    const row = `
+      <tr>
+        <td>${d.car}</td>
+        <td>${d.from}</td>
+        <td>${d.to}</td>
+        <td>${d.name}</td>
+        <td>${days}</td>
+        <td>${total} €</td>
+      </tr>
+    `;
+
+    table.innerHTML += row;
+  });
+
+  let html = "";
+  for (let key in summary) {
+    html += `${key}: ${summary[key]} €<br>`;
+  }
+
+  document.getElementById("summary").innerHTML = html;
+}
+
+/* START */
+loadCars();
+loadBookings();
+
+</script>
+
+</body>
+</html>
